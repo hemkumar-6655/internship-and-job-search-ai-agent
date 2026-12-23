@@ -3,11 +3,14 @@ import express, { type Request, type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  chatWithCareerAgent,
   extractOpportunitiesFromScrapedPage,
+  isRateLimitError,
+  isTransientAiError,
   searchOpportunitiesWithGemini,
 } from './server/agent';
 import { runBrowserAutomationExtract, scrapeCareerPage } from './server/scraper';
-import type { UserRequirements } from './src/types';
+import type { ChatMessage, UserRequirements } from './src/types';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,7 +48,54 @@ function sanitizeRequirements(raw: unknown): UserRequirements {
   };
 }
 
+function sanitizeMessages(raw: unknown): ChatMessage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChatMessage[] = [];
+  for (const item of raw.slice(-12)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const role = obj.role === 'assistant' ? 'assistant' : obj.role === 'user' ? 'user' : null;
+    const text = String(obj.text ?? '').trim().slice(0, 2000);
+    if (!role || !text) continue;
+    out.push({
+      id: String(obj.id ?? `msg-${Date.now()}`).slice(0, 80),
+      role,
+      text,
+      createdAt: String(obj.createdAt ?? new Date().toISOString()).slice(0, 40),
+    });
+  }
+  return out;
+}
+
+function sanitizeSavedSummary(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, 8)
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      title: String(item.title ?? '').trim().slice(0, 160),
+      company: String(item.company ?? '').trim().slice(0, 120),
+      status: String(item.status ?? 'saved').trim().slice(0, 30),
+      deadline: String(item.deadline ?? 'Rolling').trim().slice(0, 40),
+    }))
+    .filter((item) => item.title && item.company);
+}
+
 function sendError(res: Response, err: unknown, fallbackStatus = 500) {
+  if (isRateLimitError(err)) {
+    res.status(429).json({
+      error:
+        'Your Gemini API key reached its current rate or quota limit (429). Wait a moment and retry, or select a billing-enabled API key in Settings > Secrets to increase your quota.',
+    });
+    return;
+  }
+  if (isTransientAiError(err)) {
+    res.status(503).json({
+      error:
+        'The AI service is temporarily experiencing high demand. Please wait a few seconds and try again.',
+    });
+    return;
+  }
   const message = err instanceof Error ? err.message : 'Unexpected server error.';
   const statusFromErr =
     err && typeof err === 'object' && 'statusCode' in err && typeof err.statusCode === 'number'
@@ -88,12 +138,9 @@ app.post('/api/agent/crawl', async (req: Request, res: Response) => {
     const requirements = sanitizeRequirements(req.body?.requirements);
     const page = await scrapeCareerPage(rawUrl);
     const warnings = [...page.warnings];
-    let opportunities = [] as Awaited<ReturnType<typeof extractOpportunitiesFromScrapedPage>>;
-
-    if (process.env.GEMINI_API_KEY) {
-      opportunities = await extractOpportunitiesFromScrapedPage(page, requirements, 'crawl');
-    } else {
-      warnings.push('Gemini key is not configured, showing raw extracted links and JSON-LD postings only.');
+    const extracted = await extractOpportunitiesFromScrapedPage(page, requirements, 'crawl');
+    if (extracted.warning) {
+      warnings.push(extracted.warning);
     }
 
     res.json({
@@ -102,7 +149,7 @@ app.post('/api/agent/crawl', async (req: Request, res: Response) => {
       description: page.description,
       jsonLdJobsCount: page.jsonLdJobs.length,
       discoveredLinks: page.discoveredLinks,
-      opportunities,
+      opportunities: extracted.opportunities,
       engine: page.engine,
       warnings,
       fetchedAt: new Date().toISOString(),
@@ -122,12 +169,9 @@ app.post('/api/agent/automate', async (req: Request, res: Response) => {
     const requirements = sanitizeRequirements(req.body?.requirements);
     const page = await runBrowserAutomationExtract(rawUrl);
     const warnings = [...page.warnings];
-    let opportunities = [] as Awaited<ReturnType<typeof extractOpportunitiesFromScrapedPage>>;
-
-    if (process.env.GEMINI_API_KEY) {
-      opportunities = await extractOpportunitiesFromScrapedPage(page, requirements, 'browser');
-    } else {
-      warnings.push('Gemini key is not configured, showing raw rendered links only.');
+    const extracted = await extractOpportunitiesFromScrapedPage(page, requirements, 'browser');
+    if (extracted.warning) {
+      warnings.push(extracted.warning);
     }
 
     res.json({
@@ -136,13 +180,29 @@ app.post('/api/agent/automate', async (req: Request, res: Response) => {
       description: page.description,
       jsonLdJobsCount: page.jsonLdJobs.length,
       discoveredLinks: page.discoveredLinks,
-      opportunities,
+      opportunities: extracted.opportunities,
       engine: page.engine,
       warnings,
       fetchedAt: new Date().toISOString(),
     });
   } catch (err) {
     sendError(res, err, 400);
+  }
+});
+
+app.post('/api/agent/chat', async (req: Request, res: Response) => {
+  try {
+    const messages = sanitizeMessages(req.body?.messages);
+    if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
+      res.status(400).json({ error: 'Please enter a question for the career assistant.' });
+      return;
+    }
+    const requirements = sanitizeRequirements(req.body?.requirements);
+    const savedSummary = sanitizeSavedSummary(req.body?.savedSummary);
+    const result = await chatWithCareerAgent(messages, requirements, savedSummary);
+    res.json(result);
+  } catch (err) {
+    sendError(res, err, 502);
   }
 });
 

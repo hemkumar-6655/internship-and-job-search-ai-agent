@@ -23,6 +23,7 @@ import {
 } from './lib/store';
 import type {
   AppSection,
+  ChatMessage,
   CrawlResult,
   GroundingSource,
   Opportunity,
@@ -37,6 +38,7 @@ import {
   isDailyCheckDue,
   scoreOpportunities,
 } from './utils/matcher';
+import { ChatView } from './components/ChatView';
 import { CrawlerView } from './components/CrawlerView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedView } from './components/FeedView';
@@ -50,6 +52,7 @@ const LOCAL_KEYS = {
   opps: 'beacon_opportunities_v1',
   saved: 'beacon_saved_v1',
   runs: 'beacon_runs_v1',
+  chat: 'beacon_chat_v1',
 };
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -73,6 +76,7 @@ function writeLocal<T>(key: string, value: T) {
 const SECTION_TITLE: Record<AppSection, string> = {
   feed: 'Discovery Feed',
   saved: 'Saved Tracker',
+  chat: 'Career Chat',
   requirements: 'Requirements',
   crawler: 'Web Crawler',
   reminders: 'Daily Reminders',
@@ -100,12 +104,16 @@ function BeaconWorkspace() {
   const [runs, setRuns] = useState<WorkflowRun[]>(() =>
     readLocal(LOCAL_KEYS.runs, INITIAL_RUN_HISTORY)
   );
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() =>
+    readLocal(LOCAL_KEYS.chat, [])
+  );
 
   const [sources, setSources] = useState<GroundingSource[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isRunningCheck, setIsRunningCheck] = useState(false);
   const [pipelineSteps, setPipelineSteps] = useState<PipelineStepState[]>([]);
   const [errorMessage, setErrorMessage] = useState('');
+  const [searchNotice, setSearchNotice] = useState('');
 
   // Startup Firestore connectivity probe
   useEffect(() => {
@@ -163,6 +171,10 @@ function BeaconWorkspace() {
   useEffect(() => {
     writeLocal(LOCAL_KEYS.runs, runs);
   }, [runs]);
+
+  useEffect(() => {
+    writeLocal(LOCAL_KEYS.chat, chatMessages.slice(-40));
+  }, [chatMessages]);
 
   const savedIds = useMemo(() => new Set(saved.map((item) => item.id)), [saved]);
   const newCount = useMemo(
@@ -277,6 +289,7 @@ function BeaconWorkspace() {
     async (query: string) => {
       setIsSearching(true);
       setErrorMessage('');
+      setSearchNotice('');
       setSection('feed');
       try {
         const res = await fetch('/api/agent/search', {
@@ -292,6 +305,9 @@ function BeaconWorkspace() {
         const fresh: Opportunity[] = Array.isArray(data.opportunities) ? data.opportunities : [];
         const newSources: GroundingSource[] = Array.isArray(data.sources) ? data.sources : [];
         setSources(newSources);
+        if (typeof data.notice === 'string' && data.notice.trim()) {
+          setSearchNotice(data.notice);
+        }
 
         setOpportunities((prev) => {
           const withoutSampleIfFresh =
@@ -412,6 +428,9 @@ function BeaconWorkspace() {
         collected.push(...found);
         queriesRun += 1;
         if (Array.isArray(data.sources)) setSources(data.sources);
+        if (typeof data.notice === 'string' && data.notice.trim()) {
+          setSearchNotice(data.notice);
+        }
         patchStep('search', { status: 'done', detail: `${found.length} found` });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Search failed';
@@ -605,6 +624,8 @@ function BeaconWorkspace() {
               pipelineSteps={pipelineSteps}
               sources={sources}
               errorMessage={errorMessage}
+              searchNotice={searchNotice}
+              onDismissNotice={() => setSearchNotice('')}
               onDismissError={() => setErrorMessage('')}
               onRunDailyCheck={handleRunDailyCheck}
               onLiveSearch={handleLiveSearch}
@@ -619,6 +640,15 @@ function BeaconWorkspace() {
               onUpdateSaved={handleUpdateSaved}
               onRemoveSaved={handleRemoveSaved}
               onBrowseFeed={() => setSection('feed')}
+            />
+          )}
+
+          {section === 'chat' && (
+            <ChatView
+              messages={chatMessages}
+              requirements={requirements}
+              saved={saved}
+              onMessagesChange={setChatMessages}
             />
           )}
 

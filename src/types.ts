@@ -3,7 +3,14 @@ export type WorkMode = 'remote' | 'hybrid' | 'onsite' | 'unspecified';
 export type SourceMethod = 'search' | 'crawl' | 'browser' | 'sample';
 export type SavedStatus = 'saved' | 'applied' | 'interview' | 'offer' | 'archived';
 export type DiscoveryChannel = 'search' | 'crawl' | 'browser';
-export type AppSection = 'feed' | 'saved' | 'requirements' | 'crawler' | 'reminders';
+export type AppSection = 'feed' | 'saved' | 'requirements' | 'crawler' | 'reminders' | 'chat';
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  createdAt: string;
+}
 
 export const LIMITS = {
   roles: 20,
@@ -113,6 +120,8 @@ export interface SearchResponse {
   queriesExecuted: string[];
   searchedAt: string;
   summary: string;
+  provider?: 'gemini-search' | 'public-apis' | 'cache';
+  notice?: string;
 }
 
 export interface PipelineStepState {

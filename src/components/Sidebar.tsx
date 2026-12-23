@@ -5,6 +5,7 @@ import {
   Globe,
   LogIn,
   LogOut,
+  MessageSquare,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'feed', label: 'Discovery Feed', icon: Compass },
   { id: 'saved', label: 'Saved Tracker', icon: Bookmark },
+  { id: 'chat', label: 'Career Chat', icon: MessageSquare },
   { id: 'requirements', label: 'Requirements', icon: SlidersHorizontal },
   { id: 'crawler', label: 'Web Crawler', icon: Globe },
   { id: 'reminders', label: 'Daily Reminders', icon: CalendarClock },

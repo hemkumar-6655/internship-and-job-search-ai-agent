@@ -28,6 +28,8 @@ interface FeedViewProps {
   pipelineSteps: PipelineStepState[];
   sources: GroundingSource[];
   errorMessage: string;
+  searchNotice?: string;
+  onDismissNotice?: () => void;
   onDismissError: () => void;
   onRunDailyCheck: () => void;
   onLiveSearch: (query: string) => void;
@@ -54,6 +56,8 @@ export function FeedView({
   pipelineSteps,
   sources,
   errorMessage,
+  searchNotice,
+  onDismissNotice,
   onDismissError,
   onRunDailyCheck,
   onLiveSearch,
@@ -224,6 +228,25 @@ export function FeedView({
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {/* Search provider notice (e.g. switched to live public job-board APIs on 429 quota) */}
+      {searchNotice && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 px-4 py-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-950"
+        >
+          <p className="leading-relaxed">{searchNotice}</p>
+          {onDismissNotice && (
+            <button
+              type="button"
+              onClick={onDismissNotice}
+              className="font-medium text-blue-800 hover:underline whitespace-nowrap shrink-0"
+            >
+              Dismiss
+            </button>
+          )}
         </div>
       )}
 
