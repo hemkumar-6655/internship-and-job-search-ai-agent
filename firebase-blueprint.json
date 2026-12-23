@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Student job and internship search requirements, target career pages, and daily reminder settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roles": { "type": "array", "description": "Target role keywords (max 20)." },
+        "skills": { "type": "array", "description": "Preferred/required skill keywords (max 30)." },
+        "excludedKeywords": { "type": "array", "description": "Keywords to exclude (max 20)." },
+        "opportunityTypes": { "type": "array", "description": "Allowed types: internship, new-grad, co-op, fellowship, part-time." },
+        "workModes": { "type": "array", "description": "Preferred work modes: remote, hybrid, onsite." },
+        "locations": { "type": "array", "description": "Preferred cities, states, or countries (max 15)." },
+        "graduationYear": { "type": "string", "maxLength": 20 },
+        "major": { "type": "string", "maxLength": 120 },
+        "minStipend": { "type": "string", "maxLength": 60 },
+        "watchUrls": { "type": "array", "description": "Custom career page URLs to crawl daily (max 15)." },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderTime": { "type": "string", "maxLength": 10, "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "reminderTimezone": { "type": "string", "maxLength": 80 },
+        "activeChannels": { "type": "array", "description": "Enabled discovery channels: search, crawl, browser." },
+        "browserNotifications": { "type": "boolean" },
+        "lastCheckedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "roles", "skills", "opportunityTypes", "workModes", "reminderEnabled", "reminderTime", "activeChannels", "createdAt", "updatedAt"]
+    },
+    "SavedOpportunity": {
+      "title": "SavedOpportunity",
+      "description": "A job or internship notification saved by the student for tracking and reminders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "company": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["internship", "new-grad", "co-op", "fellowship", "part-time"] },
+        "location": { "type": "string", "maxLength": 160 },
+        "workMode": { "type": "string", "enum": ["remote", "hybrid", "onsite", "unspecified"] },
+        "stipend": { "type": "string", "maxLength": 120 },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "eligibility": { "type": "string", "maxLength": 400 },
+        "skills": { "type": "array", "description": "Required/preferred skills (max 20)." },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "sourceMethod": { "type": "string", "enum": ["search", "crawl", "browser", "sample"] },
+        "matchScore": { "type": "number" },
+        "matchReasons": { "type": "array", "description": "Reasons matching student requirements (max 10)." },
+        "status": { "type": "string", "enum": ["saved", "applied", "interview", "offer", "archived"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "reminderDate": { "type": "string", "maxLength": 40 },
+        "discoveredAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "company", "type", "workMode", "sourceMethod", "status", "createdAt", "updatedAt"]
+    },
+    "DiscoveredOpportunity": {
+      "title": "DiscoveredOpportunity",
+      "description": "A job or internship notification surfaced by the AI agent feed.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "company": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["internship", "new-grad", "co-op", "fellowship", "part-time"] },
+        "location": { "type": "string", "maxLength": 160 },
+        "workMode": { "type": "string", "enum": ["remote", "hybrid", "onsite", "unspecified"] },
+        "stipend": { "type": "string", "maxLength": 120 },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "eligibility": { "type": "string", "maxLength": 400 },
+        "skills": { "type": "array", "description": "Skill tags (max 20)." },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "sourceMethod": { "type": "string", "enum": ["search", "crawl", "browser", "sample"] },
+        "matchScore": { "type": "number" },
+        "matchReasons": { "type": "array", "description": "Match explanations (max 10)." },
+        "discoveredAt": { "type": "string", "maxLength": 40 },
+        "isNew": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "company", "type", "workMode", "sourceMethod", "createdAt", "updatedAt"]
+    },
+    "WorkflowRun": {
+      "title": "WorkflowRun",
+      "description": "Execution log entry for a daily check or manual agent discovery run.",
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trigger": { "type": "string", "enum": ["daily", "manual", "crawl", "browser"] },
+        "status": { "type": "string", "enum": ["completed", "partial", "failed"] },
+        "channelsUsed": { "type": "array", "description": "Channels executed (max 5)." },
+        "queriesRun": { "type": "number" },
+        "urlsCrawled": { "type": "number" },
+        "totalFound": { "type": "number" },
+        "newMatched": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 800 },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["runId", "ownerId", "trigger", "status", "totalFound", "newMatched", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/preferences": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Owner-only student job/internship requirements and daily reminder configuration."
+    },
+    "/users/{userId}/savedOpportunities/{opportunityId}": {
+      "schema": { "$ref": "#/entities/SavedOpportunity" },
+      "description": "Owner-only saved internships and jobs with application tracker status, notes, and reminder dates."
+    },
+    "/users/{userId}/opportunities/{opportunityId}": {
+      "schema": { "$ref": "#/entities/DiscoveredOpportunity" },
+      "description": "Owner-only discovered job and internship notifications returned by the agent."
+    },
+    "/users/{userId}/workflowRuns/{runId}": {
+      "schema": { "$ref": "#/entities/WorkflowRun" },
+      "description": "Owner-only immutable log of completed daily check and crawl runs."
+    }
+  }
+}

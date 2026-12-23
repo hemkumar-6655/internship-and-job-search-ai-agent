@@ -1,0 +1,6 @@
+{
+  "name": "Beacon — Student Job & Internship Agent",
+  "description": "AI career discovery agent for students with live web search, career-page crawling, headless browser extraction, custom requirement matching, saved opportunity tracking, and daily reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

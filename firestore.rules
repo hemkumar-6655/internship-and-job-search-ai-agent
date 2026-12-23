@@ -1,0 +1,300 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isBoundedStringArray(data, field, maxItems) {
+      return (data[field] is list)
+        && data[field].size() <= maxItems
+        && (data[field].size() == 0 || data[field][0] is string);
+    }
+
+    function isOptionalBoundedStringArray(data, field, maxItems) {
+      return !(field in data) || isBoundedStringArray(data, field, maxItems);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'roles', 'skills', 'opportunityTypes', 'workModes',
+          'reminderEnabled', 'reminderTime', 'activeChannels', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'roles', 'skills', 'excludedKeywords', 'opportunityTypes',
+          'workModes', 'locations', 'graduationYear', 'major', 'minStipend',
+          'watchUrls', 'reminderEnabled', 'reminderTime', 'reminderTimezone',
+          'activeChannels', 'browserNotifications', 'lastCheckedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isBoundedStringArray(data, 'roles', 20)
+        && isBoundedStringArray(data, 'skills', 30)
+        && isOptionalBoundedStringArray(data, 'excludedKeywords', 20)
+        && isBoundedStringArray(data, 'opportunityTypes', 10)
+        && isBoundedStringArray(data, 'workModes', 10)
+        && isOptionalBoundedStringArray(data, 'locations', 15)
+        && isOptionalString(data, 'graduationYear', 20)
+        && isOptionalString(data, 'major', 120)
+        && isOptionalString(data, 'minStipend', 60)
+        && isOptionalBoundedStringArray(data, 'watchUrls', 15)
+        && data.reminderEnabled is bool
+        && data.reminderTime is string
+        && data.reminderTime.size() <= 10
+        && data.reminderTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && isOptionalString(data, 'reminderTimezone', 80)
+        && isBoundedStringArray(data, 'activeChannels', 5)
+        && (!('browserNotifications' in data) || data.browserNotifications is bool)
+        && isOptionalString(data, 'lastCheckedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedOpportunity(data, userId, oppId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'company', 'type', 'workMode',
+          'sourceMethod', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'company', 'type', 'location',
+          'workMode', 'stipend', 'deadline', 'summary', 'eligibility',
+          'skills', 'sourceUrl', 'sourceName', 'sourceMethod', 'matchScore',
+          'matchReasons', 'status', 'notes', 'reminderDate', 'discoveredAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == oppId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 160
+        && data.type is string && data.type in ['internship', 'new-grad', 'co-op', 'fellowship', 'part-time']
+        && isOptionalString(data, 'location', 160)
+        && data.workMode is string && data.workMode in ['remote', 'hybrid', 'onsite', 'unspecified']
+        && isOptionalString(data, 'stipend', 120)
+        && isOptionalString(data, 'deadline', 40)
+        && isOptionalString(data, 'summary', 1200)
+        && isOptionalString(data, 'eligibility', 400)
+        && isOptionalBoundedStringArray(data, 'skills', 20)
+        && isOptionalString(data, 'sourceUrl', 1000)
+        && isOptionalString(data, 'sourceName', 120)
+        && data.sourceMethod is string && data.sourceMethod in ['search', 'crawl', 'browser', 'sample']
+        && (!('matchScore' in data) || (data.matchScore is number && data.matchScore >= 0 && data.matchScore <= 100))
+        && isOptionalBoundedStringArray(data, 'matchReasons', 10)
+        && data.status is string && data.status in ['saved', 'applied', 'interview', 'offer', 'archived']
+        && isOptionalString(data, 'notes', 2000)
+        && isOptionalString(data, 'reminderDate', 40)
+        && isOptionalString(data, 'discoveredAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiscoveredOpportunity(data, userId, oppId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'company', 'type', 'workMode',
+          'sourceMethod', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'company', 'type', 'location',
+          'workMode', 'stipend', 'deadline', 'summary', 'eligibility',
+          'skills', 'sourceUrl', 'sourceName', 'sourceMethod', 'matchScore',
+          'matchReasons', 'discoveredAt', 'isNew', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == oppId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 160
+        && data.type is string && data.type in ['internship', 'new-grad', 'co-op', 'fellowship', 'part-time']
+        && isOptionalString(data, 'location', 160)
+        && data.workMode is string && data.workMode in ['remote', 'hybrid', 'onsite', 'unspecified']
+        && isOptionalString(data, 'stipend', 120)
+        && isOptionalString(data, 'deadline', 40)
+        && isOptionalString(data, 'summary', 1200)
+        && isOptionalString(data, 'eligibility', 400)
+        && isOptionalBoundedStringArray(data, 'skills', 20)
+        && isOptionalString(data, 'sourceUrl', 1000)
+        && isOptionalString(data, 'sourceName', 120)
+        && data.sourceMethod is string && data.sourceMethod in ['search', 'crawl', 'browser', 'sample']
+        && (!('matchScore' in data) || (data.matchScore is number && data.matchScore >= 0 && data.matchScore <= 100))
+        && isOptionalBoundedStringArray(data, 'matchReasons', 10)
+        && isOptionalString(data, 'discoveredAt', 40)
+        && (!('isNew' in data) || data.isNew is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflowRun(data, userId, runId) {
+      return data.keys().hasAll([
+          'runId', 'ownerId', 'trigger', 'status', 'totalFound',
+          'newMatched', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'runId', 'ownerId', 'trigger', 'status', 'channelsUsed',
+          'queriesRun', 'urlsCrawled', 'totalFound', 'newMatched',
+          'summary', 'startedAt', 'completedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.runId is string
+        && data.runId == runId
+        && isValidId(data.runId)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.trigger is string && data.trigger in ['daily', 'manual', 'crawl', 'browser']
+        && data.status is string && data.status in ['completed', 'partial', 'failed']
+        && isOptionalBoundedStringArray(data, 'channelsUsed', 5)
+        && (!('queriesRun' in data) || (data.queriesRun is number && data.queriesRun >= 0 && data.queriesRun <= 100))
+        && (!('urlsCrawled' in data) || (data.urlsCrawled is number && data.urlsCrawled >= 0 && data.urlsCrawled <= 100))
+        && data.totalFound is number && data.totalFound >= 0 && data.totalFound <= 500
+        && data.newMatched is number && data.newMatched >= 0 && data.newMatched <= 500
+        && isOptionalString(data, 'summary', 800)
+        && isOptionalString(data, 'startedAt', 40)
+        && isOptionalString(data, 'completedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- User Scoped Collections ---
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /profile/preferences {
+        allow get: if isOwner(userId) && isValidId(userId);
+        allow list: if false;
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'roles', 'skills', 'excludedKeywords', 'opportunityTypes',
+            'workModes', 'locations', 'graduationYear', 'major', 'minStipend',
+            'watchUrls', 'reminderEnabled', 'reminderTime', 'reminderTimezone',
+            'activeChannels', 'browserNotifications', 'lastCheckedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId);
+      }
+
+      match /savedOpportunities/{opportunityId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(opportunityId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(opportunityId)
+          && isValidSavedOpportunity(incoming(), userId, opportunityId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(opportunityId)
+          && isValidSavedOpportunity(incoming(), userId, opportunityId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'notes', 'reminderDate', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'company', 'type', 'location', 'workMode', 'stipend',
+              'deadline', 'summary', 'eligibility', 'skills', 'sourceUrl',
+              'sourceName', 'matchScore', 'matchReasons', 'status', 'notes',
+              'reminderDate', 'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(opportunityId);
+      }
+
+      match /opportunities/{opportunityId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(opportunityId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(opportunityId)
+          && isValidDiscoveredOpportunity(incoming(), userId, opportunityId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(opportunityId)
+          && isValidDiscoveredOpportunity(incoming(), userId, opportunityId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isNew', 'matchScore', 'matchReasons', 'deadline', 'stipend', 'summary', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(opportunityId);
+      }
+
+      match /workflowRuns/{runId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(runId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(runId)
+          && isValidWorkflowRun(incoming(), userId, runId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        // Terminal workflow run logs are immutable once recorded.
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(runId);
+      }
+    }
+  }
+}
